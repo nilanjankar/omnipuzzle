@@ -1,0 +1,25 @@
+# Word Ladder (shortest transform A → B)
+INPUT:
+  START    : word
+  END      : word
+  DICT     : set of valid words (all same length)
+
+OUTPUT:
+  shortest path [START, ..., END] (or all shortest paths)
+
+function neighbors(word, DICT) -> list:
+    for each position i:
+        for each letter a..z:
+            w' = word with word[i]=letter
+            if w' in DICT and w' != word: emit w'
+
+function bfs_ladder(START, END, DICT) -> path:
+    queue = [START]; parent = {START: None}
+    while queue:
+        w = pop_front(queue)
+        if w == END: return reconstruct_path(parent, END)
+        for n in neighbors(w, DICT):
+            if n not in parent:
+                parent[n] = w
+                push_back(queue, n)
+    return None

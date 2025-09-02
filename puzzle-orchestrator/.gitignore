@@ -1,0 +1,8 @@
+node_modules/
+.txt
+.env
+.DS_Store
+.aws-sam/
+.serverless/
+coverage/
+dist/

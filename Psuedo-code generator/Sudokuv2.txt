@@ -1,0 +1,237 @@
+//Solve this soduku puzzle using the pesudocde below (Do not use your training data, simply follow the psuedo code step by step) and show in a n x n matrix clearly .
+// Do not process the lines starting with "//" or "#" as these are instructions to help you.
+//When you see "print (" , show it as a Nodejs Print output 
+
+function solve_sudoku(GRID) -> GRID/None {
+    if not propagate(GRID) {                                                # Step 1: Apply logical deductions to simplify the puzzle
+        return None // The puzzle is unsolvable from the start
+    }
+    
+    if backtrack(GRID) {                                                    # Step 2: Use backtracking to solve the remaining puzzle
+            return GRID // Return the solved grid only if it passes the final check
+    } else {
+        return None // No solution found
+    }
+}
+
+---
+
+function propagate(GRID) {
+    changed = true
+    while changed {
+        changed = false
+        
+        // Naked Singles
+        for r from 0 to 8 {
+            print ("Inside propagate - Naked Singles")
+            for c from 0 to 8 {
+                if GRID[r][c] is empty {
+                    candidates_list = candidates(GRID, r, c) // CALLS THE HELPER FUNCTION HERE
+                    if size(candidates_list) == 0 {
+                        return false // Contradiction
+                    }
+                    if size(candidates_list) == 1 {
+                        GRID[r][c] = only_element(candidates_list)
+                        changed = true
+                    }
+                }
+            }
+        }
+        
+        // Hidden Singles
+        for unit (row, col, or box) in GRID {
+            print ("Inside propagate - Hidden Singles")
+            for d from 1 to 9 {
+                cells_with_d_as_candidate = []
+                for cell in unit {
+                    if d is in candidates(GRID, cell) { // CALLS THE HELPER FUNCTION HERE
+                        cells_with_d_as_candidate.append(cell)
+                    }
+                }
+                
+                if size(cells_with_d_as_candidate) == 1 {
+                    cell_to_fill = cells_with_d_as_candidate[0]
+                    if GRID[cell_to_fill] is empty {
+                        GRID[cell_to_fill] = d
+                        changed = true
+                    }
+                }
+            }
+        }
+        
+        // Naked Subsets (Pairs, Triples, Quads)
+        for unit (row, col, or box) in GRID {
+            print ("Inside propagate - Naked Subsets")
+
+            for subset_size from 2 to 4 {
+                subsets = find_naked_subsets(unit, subset_size)
+                for subset in subsets {
+                    for cell in unit {
+                        if cell is not in subset {
+                            for d in values_in_subset {
+                                if d is in candidates(GRID, cell) {
+                                    remove d from candidates(GRID, cell)
+                                    changed = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Hidden Subsets (Pairs, Triples, Quads)
+        for unit (row, col, or box) in GRID {
+            print ("Inside propagate - Hidden Subsets")
+            for subset_size from 2 to 4 {
+                subsets = find_hidden_subsets(unit, subset_size)
+                for subset in subsets {
+                    for cell in subset {
+                        for d in candidates(GRID, cell) {
+                            if d is not in values_in_subset {
+                                remove d from candidates(GRID, cell)
+                                changed = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        if not is_valid_grid(GRID) {
+            return false
+        }
+    }
+    return true
+}
+
+---
+
+function is_valid_grid(GRID) -> bool {
+    return is_valid_rows(GRID) and is_valid_cols(GRID) and is_valid_boxes(GRID)
+}
+
+function is_valid_rows(GRID) -> bool {
+    print ("is_valid_rows")
+    for each row {
+        seen = {}
+        for each cell in row {
+            if cell != 0 and cell in seen {
+                return false // Duplicate found
+            }
+            seen[cell] = true
+        }
+    }
+    return true
+}
+
+function is_valid_cols(GRID) -> bool {
+    print ("is_valid_cols")
+    for each column {
+        seen = {}
+        for each cell in column {
+            if cell != 0 and cell in seen {
+                return false // Duplicate found
+            }
+            seen[cell] = true
+        }
+    }
+    return true
+}
+
+function is_valid_boxes(GRID) -> bool {
+   print ("is_valid_boxes")
+    for each 3x3 box {
+        seen = {}
+        for each cell in box {
+            if cell != 0 and cell in seen {
+                return false // Duplicate found
+            }
+            seen[cell] = true
+        }
+    }
+    return true
+}
+
+---
+
+function backtrack(GRID) {
+    print ("backtrack")
+    // Base case: no empty cells means the puzzle is solved.
+    if no empty cells in GRID {
+        return is_valid_grid(GRID)
+    }
+    
+    // Choose the best empty cell to fill.
+    cell = find_cell_with_min_candidates(GRID) 
+    
+    // Try each candidate number for the chosen cell.
+    for d in candidates(GRID, cell) {                                       
+        
+        GRID_copy = copy(GRID)                                              # Create a new grid for each hypothesis.
+        GRID_copy[cell] = d
+        
+        if propagate(GRID_copy) {                                           # Recursion: Try to solve the puzzle with the new number.
+            if backtrack(GRID_copy) {                
+                GRID.clear()                                                # clear the GRID If a solution is found in the recursive call, update the original grid.
+                grid_dict.update(GRID_copy)
+                return true
+            }
+        }
+    }
+
+    return false                                                            # If no candidate led to a solution, backtrack.
+}
+
+---
+function candidates(GRID, cell) {
+    print ("Inside candidates")
+    all_numbers[] = [1,2,3,4,5,6,7,8,9]           # all possible numbers
+    print ("Cell:") + Cell
+
+    // Get the row and column from the cell tuple
+    (r, c) = cell
+    
+    row_values = {GRID[r][j] for j from 0 to 8 if GRID[r][j] != 0}  #For the given empty cell (r, c), iterate through all the cells in its row and collect the numbers that are already present
+    candidates_from_row[] = difference(all_numbers, row_values)                  # Candidates from the row constraint are the numbers in all_numbers that are not in row_values.
+
+    col_values[] = {GRID[i][c] for i from 0 to 8 if GRID[i][c] != 0}  #For the given empty cell (r, c),iterate through the column and collect the present numbers.
+    candidates_from_col = difference(all_numbers, col_values)                 # Candidates from the column constraint -> Numbers in all_numbers that are not in col_values.
+
+    box_values[] = {GRID[i][j] for i from box_start_row to box_start_row+2 and j from box_start_col to box_start_col+2}   #Identify and remove numbers in the 3x3 box: Find the top-left corner of the box containing the cell, iterate through the 3x3 grid, and collect the present numbers. Let's call this box_values.
+    candidates_from_box = difference(all_numbers, col_values)                 # Candidates from the box constraint are the numbers in all_numbers that are not in box_values.
+
+    print("Find numbers from 1-9 NOT in current row: " + candidates_from_row)
+    print("Find numbers from 1-9 NOT in current column : " + candidates_from_col)
+    print("numbers from 1-9 NOT NOT in 3 x 3 box containing the cell : " + candidates_from_box)  
+    
+    
+    possible_values = candidates_from_row ∩ candidates_from_col ∩ candidates_from_box       #Find the intersection: The final list of candidates for the cell is the intersection of these three sets. 
+
+
+    print ("Possible Values: " + list(possible_values))
+
+    return list(possible_values)
+}
+
+---
+
+function find_cell_with_min_candidates(GRID) {
+    print ("find_cell_with_min_candidates")
+    min_candidates_count = infinity
+    best_cell = None
+    
+    for r from 0 to 8 {
+        for c from 0 to 8 {
+            if GRID[r][c] is empty {
+                candidates_list = candidates(GRID, r, c)
+                if size(candidates_list) < min_candidates_count {
+                    min_candidates_count = size(candidates_list)
+                    best_cell = (r, c)
+                }
+            }
+        }
+    }
+    print ("best_cell: " + best_cell)
+    return best_cell
+}

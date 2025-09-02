@@ -1,0 +1,30 @@
+#Cryptarithm / Alphametic (e.g., SEND + MORE = MONEY)
+INPUT:
+  WORDS_ADD  : list of addend strings
+  WORD_SUM   : sum string
+  ALPHABET   : set of letters appearing
+  LEADING    : set of letters that cannot be 0
+
+OUTPUT:
+  assignments letter -> digit that satisfy the equation
+
+function eval_with(assign, word) -> integer
+function columns(WORDS_ADD, WORD_SUM) -> list of column constraints (right→left)
+
+function backtrack(assign, used_digits, order) -> bool:
+    if all letters assigned:
+        check eval_with(assign, sum of addends) == eval_with(assign, WORD_SUM)
+        return true/false
+    choose next letter (e.g., by most constrained: appears most as leading or in high columns)
+    for digit in 0..9 not in used_digits:
+        if letter in LEADING and digit == 0: continue
+        assign[letter] = digit; add digit to used_digits
+        if partial column carries feasible with assign:   // quick consistency check
+            if backtrack(assign, used_digits, order): return true
+        remove letter from assign; remove digit from used_digits
+    return false
+
+function solve_alphametic(WORDS_ADD, WORD_SUM) -> assign/None:
+    ALPHABET = unique letters
+    order = heuristic_order(ALPHABET, WORDS_ADD, WORD_SUM)
+    if backtrack({}, {}, order): return solution else None

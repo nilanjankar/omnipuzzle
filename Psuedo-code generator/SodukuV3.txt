@@ -1,0 +1,114 @@
+//Solve this soduku puzzle using the pesudocde below (Do not use your training data, simply follow the psuedo code step by step) and show in a n x n matrix clearly .
+// Do not process the lines starting with "#" as these are comments.
+
+
+# -------------------------
+# Publishing / Validation flow
+# -------------------------
+
+FUNCTION ValidateAndSolvePuzzle(puzzleGrid):
+    # Step 1: check givens
+    ASSERT InitialGivensOK(puzzleGrid), "Conflicting givens"
+
+    # Step 2: solve
+    gridCopy = DeepCopy(puzzleGrid)
+    solvable = Solve(gridCopy)
+    ASSERT solvable, "Puzzle has no solution"
+
+    # Step 3: uniqueness
+    unique = HasUniqueSolution(puzzleGrid)
+    ASSERT unique, "Puzzle has multiple solutions"
+
+    RETURN gridCopy   # this is the unique solved Sudoku
+
+    
+# -------------------------
+# Utility functions
+# -------------------------
+
+FUNCTION DeepCopy(grid):
+    Create newGrid = Copy every row and every cell into a new nxn array
+    RETURN newGrid
+
+
+FUNCTION InBox(r, c):        # find 3x3 box start indices
+    br = row where the 3×3 Sudoku square (that contains this cell) begins
+    bc = column where the 3×3 Sudoku square (that contains this cell) begins
+    RETURN (br, bc)
+
+
+FUNCTION IsValid(grid, r, c, v):
+    If I can safely place v at row r, column c without breaking Sudoku rules
+    if cell value = v at row r or column v 
+        RETURN FALSE
+    RETURN TRUE
+
+
+FUNCTION FindEmpty(grid):
+    # returns coordinates of first empty cell (0), or NONE if full
+    Scan and return the cordinates (i,j) of the first empty cell (i.e. marked as 0) in the Sudoku board 
+        RETURN (i, j)
+    RETURN NONE
+
+
+# -------------------------
+# Validation of givens
+# -------------------------
+
+FUNCTION InitialGivensOK(grid):
+    If puzzle’s givens (the pre-filled numbers) don’t already break Sudoku rules
+        RETURN TRUE
+    else
+        RETURN FALSE
+
+# -------------------------
+# Backtracking solver
+# -------------------------
+
+FUNCTION Solve(grid) -> BOOLEAN:                    #Tries to fill the Sudoku grid recursively until it’s solved (or proven unsolvable).
+    pos = FindEmpty(grid)
+    If there are no empty cells (pos == NONE)       # No more empty cells, the puzzle is complete → return TRUE.
+        RETURN TRUE   # solved
+
+    (r, c) = pos                                    # r -> row , c-> colum of he empty cell
+
+    FOR v FROM 1 TO 9:
+        IF IsValid(grid, r, c, v):
+            place v in the cell grid[r][c]
+            IF Solve(grid):                         #Keep calling solve recursively to go thru all other cells in the Soduku board
+                RETURN TRUE
+            grid[r][c] = 0  # backtrack
+
+    RETURN FALSE
+
+
+# -------------------------
+# Uniqueness checker
+# -------------------------
+
+FUNCTION CountSolutions(grid, limit) -> INTEGER:
+    pos = FindEmpty(grid)
+    IF pos == NONE:
+        RETURN 1
+
+    (r, c) = pos
+    total = 0
+
+    FOR v FROM 1 TO 9:
+        IF IsValid(grid, r, c, v):
+            grid[r][c] = v
+            total = total + CountSolutions(grid, limit)
+            grid[r][c] = 0
+            IF total >= limit:
+                RETURN total   # stop early if 2 solutions found
+
+    RETURN total
+
+
+FUNCTION HasUniqueSolution(originalGrid) -> BOOLEAN:
+    gridCopy = DeepCopy(originalGrid)
+    n = CountSolutions(gridCopy, 2)
+    RETURN (n == 1)
+
+
+

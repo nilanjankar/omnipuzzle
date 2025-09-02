@@ -1,0 +1,150 @@
+{
+    "Comment": "Puzzle Orchestrator (async fan-out, DynamoDB session lifecycle)",
+    "StartAt": "Detect",
+    "States": {
+        "Detect": {
+            "Type": "Task",
+            "Resource": "arn:aws:lambda:REGION:ACCT:function:detect",
+            "ResultPath": "$.detect",
+            "Catch": [
+                {
+                    "ErrorEquals": [
+                        "States.ALL"
+                    ],
+                    "Next": "FallbackFrameworks"
+                }
+            ],
+            "TimeoutSeconds": 10
+        },
+        "FallbackFrameworks": {
+            "Type": "Pass",
+            "Result": {
+                "candidates": [
+                    {
+                        "type": "logic-grid"
+                    },
+                    {
+                        "type": "anagram"
+                    },
+                    {
+                        "type": "riddle-attr"
+                    }
+                ]
+            },
+            "ResultPath": "$.detect"
+        },
+        "FetchFrameworks": {
+            "Type": "Map",
+            "ItemsPath": "$.detect.candidates",
+            "MaxConcurrency": 4,
+            "Parameters": {
+                "type.$": "$$.Map.Item.Value.type"
+            },
+            "Iterator": {
+                "StartAt": "FetchOne",
+                "States": {
+                    "FetchOne": {
+                        "Type": "Task",
+                        "Resource": "arn:aws:lambda:REGION:ACCT:function:fetchFramework",
+                        "ResultPath": "$.framework",
+                        "End": true,
+                        "TimeoutSeconds": 5
+                    }
+                }
+            },
+            "ResultPath": "$.frameworks",
+            "Next": "GeneratePseudo"
+        },
+        "GeneratePseudo": {
+            "Type": "Map",
+            "ItemsPath": "$.frameworks",
+            "MaxConcurrency": 4,
+            "Parameters": {
+                "framework.$": "$$.Map.Item.Value.framework",
+                "puzzle.$": "$.puzzle",
+                "llm.$": "$.llm"
+            },
+            "Iterator": {
+                "StartAt": "Gen",
+                "States": {
+                    "Gen": {
+                        "Type": "Task",
+                        "Resource": "arn:aws:lambda:REGION:ACCT:function:genPseudo",
+                        "ResultPath": "$.pseudo",
+                        "End": true,
+                        "TimeoutSeconds": 15
+                    }
+                }
+            },
+            "ResultPath": "$.pseudos",
+            "Next": "ExecutePseudo"
+        },
+        "ExecutePseudo": {
+            "Type": "Map",
+            "ItemsPath": "$.pseudos",
+            "MaxConcurrency": 4,
+            "Parameters": {
+                "exec.$": "$$.Map.Item.Value",
+                "puzzle.$": "$.puzzle"
+            },
+            "Iterator": {
+                "StartAt": "Exec",
+                "States": {
+                    "Exec": {
+                        "Type": "Task",
+                        "Resource": "arn:aws:lambda:REGION:ACCT:function:execPseudo",
+                        "ResultPath": "$.exec",
+                        "End": true,
+                        "TimeoutSeconds": 30
+                    }
+                }
+            },
+            "ResultPath": "$.execResults",
+            "Next": "ScoreAll"
+        },
+        "ScoreAll": {
+            "Type": "Map",
+            "ItemsPath": "$.execResults",
+            "Parameters": {
+                "puzzle.$": "$.puzzle",
+                "result.$": "$$.Map.Item.Value.exec.result"
+            },
+            "Iterator": {
+                "StartAt": "Score",
+                "States": {
+                    "Score": {
+                        "Type": "Task",
+                        "Resource": "arn:aws:lambda:REGION:ACCT:function:validateScore",
+                        "ResultPath": "$.scored",
+                        "End": true,
+                        "TimeoutSeconds": 10
+                    }
+                }
+            },
+            "ResultPath": "$.scoredResults",
+            "Next": "PickBest"
+        },
+        "PickBest": {
+            "Type": "Task",
+            "Resource": "arn:aws:lambda:REGION:ACCT:function:pickBest",
+            "Parameters": {
+                "scoredResults.$": "$.scoredResults",
+                "options.$": "$.options"
+            },
+            "ResultPath": "$.final",
+            "Next": "UpdateSession",
+            "TimeoutSeconds": 5
+        },
+        "UpdateSession": {
+            "Type": "Task",
+            "Resource": "arn:aws:lambda:REGION:ACCT:function:updater",
+            "Parameters": {
+                "sessionId.$": "$.sessionId",
+                "final.$": "$.final"
+            },
+            "ResultPath": "$.update",
+            "End": true,
+            "TimeoutSeconds": 5
+        }
+    }
+}

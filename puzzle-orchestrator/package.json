@@ -1,0 +1,23 @@
+{
+  "name": "puzzle-orchestrator",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Serverless puzzle orchestrator with Step Functions fan-out and DynamoDB session polling.",
+  "main": "index.js",
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test",
+    "start:local": "node src/lambdas/api/index.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.609.0",
+    "@aws-sdk/lib-dynamodb": "^3.609.0",
+    "@aws-sdk/client-sfn": "^3.609.0",
+    "@aws-sdk/client-s3": "^3.609.0",
+    "dotenv": "^16.4.5",
+    "ulid": "^2.3.0"
+  },
+  "devDependencies": {
+    "eslint": "^9.9.0"
+  }
+}

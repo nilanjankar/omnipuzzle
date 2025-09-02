@@ -1,0 +1,375 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Puzzle Orchestrator (API -> Step Functions async -> DynamoDB session polling, S3 framework store)
+
+Parameters:
+  AwsRegion:
+    Type: String
+    Default: us-east-1
+  PuzzleTableName:
+    Type: String
+    Default: PuzzleSessions
+  StageName:
+    Type: String
+    Default: v1
+
+  # LLM config (TEMP via env; move to Secrets Manager later)
+  OpenAIApiKey:
+    Type: String
+    NoEcho: true
+    Default: CHANGEME_OPENAI
+  OpenAIModel:
+    Type: String
+    Default: gpt-4o-mini
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Default: CHANGEME_GEMINI
+  GeminiModel:
+    Type: String
+    Default: gemini-1.5-flash
+
+  # Orchestrator defaults
+  EarlyWinThreshold:
+    Type: Number
+    Default: 0.98
+  MaxFrameworks:
+    Type: Number
+    Default: 4
+  PerSolverTimeoutMs:
+    Type: Number
+    Default: 5000
+
+  # NEW: Instruction bucket (pre-existing)
+  InstructionBucketName:
+    Type: String
+    Default: omnipuzzleinstructions
+  InstructionBucketPrefix:
+    Type: String
+    Default: frameworks/   # e.g., s3://omnipuzzleinstructions/frameworks/<type>/v1.json
+
+Globals:
+  Function:
+    Runtime: nodejs18.x
+    Timeout: 30
+    MemorySize: 256
+    Architectures: [ x86_64 ]
+    Environment:
+      Variables:
+        AWS_REGION: !Ref AwsRegion
+        PUZZLE_TABLE: !Ref PuzzleTableName
+        OPENAI_API_KEY: !Ref OpenAIApiKey
+        OPENAI_MODEL: !Ref OpenAIModel
+        GEMINI_API_KEY: !Ref GeminiApiKey
+        GEMINI_MODEL: !Ref GeminiModel
+        EARLY_WIN_THRESHOLD: !Ref EarlyWinThreshold
+        MAX_FRAMEWORKS: !Ref MaxFrameworks
+        PER_SOLVER_TIMEOUT_MS: !Ref PerSolverTimeoutMs
+        # NEW: S3 framework store
+        OMNI_BUCKET: !Ref InstructionBucketName
+        OMNI_PREFIX: !Ref InstructionBucketPrefix
+    Tracing: Active
+  Api:
+    EndpointConfiguration: REGIONAL
+    TracingEnabled: true
+    Cors:
+      AllowMethods: "'GET,POST,OPTIONS'"
+      AllowHeaders: "'Content-Type,Authorization'"
+      AllowOrigin: "'*'"
+
+Resources:
+
+  PuzzleTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref PuzzleTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: sessionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: sessionId
+          KeyType: HASH
+
+  HttpApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: PuzzleOrchestratorApi
+      StageName: !Ref StageName
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzleApi
+      CodeUri: src/lambdas/api/
+      Handler: index.handler
+      Events:
+        StartRoute:
+          Type: Api
+          Properties:
+            RestApiId: !Ref HttpApi
+            Path: /start
+            Method: POST
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Ref OrchestratorStateMachine
+      Policies:
+        - AWSLambdaBasicExecutionRole
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PuzzleTableName
+        - Statement:
+            Effect: Allow
+            Action: states:StartExecution
+            Resource: !Ref OrchestratorStateMachine
+
+  StatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzleStatus
+      CodeUri: src/lambdas/status/
+      Handler: index.handler
+      Events:
+        StatusRoute:
+          Type: Api
+          Properties:
+            RestApiId: !Ref HttpApi
+            Path: /status
+            Method: GET
+      Policies:
+        - AWSLambdaBasicExecutionRole
+        - Statement:
+            Effect: Allow
+            Action: dynamodb:GetItem
+            Resource: !GetAtt PuzzleTable.Arn
+
+  DetectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzleDetect
+      CodeUri: src/lambdas/detect/
+      Handler: index.handler
+      Policies:
+        - AWSLambdaBasicExecutionRole
+
+  FetchFrameworkFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzleFetchFramework
+      CodeUri: src/lambdas/fetchFramework/
+      Handler: index.handler
+      Policies:
+        - AWSLambdaBasicExecutionRole
+        # NEW: grant read access to your instruction bucket
+        - S3ReadPolicy:
+            BucketName: !Ref InstructionBucketName
+
+  GenPseudoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzleGenPseudo
+      CodeUri: src/lambdas/genPseudo/
+      Handler: index.handler
+      Timeout: 60
+      Policies:
+        - AWSLambdaBasicExecutionRole
+
+  ExecPseudoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzleExecPseudo
+      CodeUri: src/lambdas/execPseudo/
+      Handler: index.handler
+      Timeout: 120
+      MemorySize: 512
+      Policies:
+        - AWSLambdaBasicExecutionRole
+
+  ValidateScoreFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzleValidateScore
+      CodeUri: src/lambdas/validateScore/
+      Handler: index.handler
+      Policies:
+        - AWSLambdaBasicExecutionRole
+
+  PickBestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzlePickBest
+      CodeUri: src/lambdas/pickBest/
+      Handler: index.handler
+      Policies:
+        - AWSLambdaBasicExecutionRole
+
+  UpdaterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: PuzzleUpdater
+      CodeUri: src/lambdas/updater/
+      Handler: index.handler
+      Policies:
+        - AWSLambdaBasicExecutionRole
+        - Statement:
+            Effect: Allow
+            Action: dynamodb:UpdateItem
+            Resource: !GetAtt PuzzleTable.Arn
+
+  OrchestratorStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: PuzzleOrchestrator
+      Type: STANDARD
+      Tracing:
+        Enabled: true
+      DefinitionSubstitutions:
+        DetectLambdaArn: !GetAtt DetectFunction.Arn
+        FetchFrameworkLambdaArn: !GetAtt FetchFrameworkFunction.Arn
+        GenPseudoLambdaArn: !GetAtt GenPseudoFunction.Arn
+        ExecPseudoLambdaArn: !GetAtt ExecPseudoFunction.Arn
+        ValidateScoreLambdaArn: !GetAtt ValidateScoreFunction.Arn
+        PickBestLambdaArn: !GetAtt PickBestFunction.Arn
+        UpdaterLambdaArn: !GetAtt UpdaterFunction.Arn
+      Definition:
+        Comment: "Puzzle Orchestrator (async fan-out, writes to DynamoDB via Updater)"
+        StartAt: Detect
+        States:
+          Detect:
+            Type: Task
+            Resource: "${DetectLambdaArn}"
+            ResultPath: "$.detect"
+            TimeoutSeconds: 10
+            Catch:
+              - ErrorEquals: ["States.ALL"]
+                Next: FallbackFrameworks
+          FallbackFrameworks:
+            Type: Pass
+            Result:
+              candidates:
+                - { type: "logic-grid", score: 0.3 }
+                - { type: "anagram", score: 0.3 }
+                - { type: "riddle-attr", score: 0.3 }
+            ResultPath: "$.detect"
+            Next: FetchFrameworks
+          FetchFrameworks:
+            Type: Map
+            ItemsPath: "$.detect.candidates"
+            MaxConcurrency: 4
+            Parameters:
+              type.$: "$$.Map.Item.Value.type"
+              version.$: "$$.Map.Item.Value.version"
+            Iterator:
+              StartAt: FetchOne
+              States:
+                FetchOne:
+                  Type: Task
+                  Resource: "${FetchFrameworkLambdaArn}"
+                  ResultPath: "$.framework"
+                  TimeoutSeconds: 5
+                  End: true
+            ResultPath: "$.frameworks"
+            Next: GeneratePseudocode
+          GeneratePseudocode:
+            Type: Map
+            ItemsPath: "$.frameworks"
+            MaxConcurrency: 4
+            Parameters:
+              framework.$: "$$.Map.Item.Value.framework"
+              puzzle.$: "$.puzzle"
+              llm.$: "$.llm"
+            Iterator:
+              StartAt: Gen
+              States:
+                Gen:
+                  Type: Task
+                  Resource: "${GenPseudoLambdaArn}"
+                  ResultPath: "$.pseudo"
+                  TimeoutSeconds: 60
+                  End: true
+            ResultPath: "$.pseudos"
+            Next: ExecutePseudocode
+          ExecutePseudocode:
+            Type: Map
+            ItemsPath: "$.pseudos"
+            MaxConcurrency: 4
+            Parameters:
+              pseudocode.$: "$$.Map.Item.Value.pseudo.pseudocode"
+              puzzle.$: "$.puzzle"
+            Iterator:
+              StartAt: Exec
+              States:
+                Exec:
+                  Type: Task
+                  Resource: "${ExecPseudoLambdaArn}"
+                  ResultPath: "$.exec"
+                  TimeoutSeconds: 120
+                  End: true
+            ResultPath: "$.execResults"
+            Next: ValidateAndScore
+          ValidateAndScore:
+            Type: Map
+            ItemsPath: "$.execResults"
+            Parameters:
+              puzzle.$: "$.puzzle"
+              result.$: "$$.Map.Item.Value.exec.result"
+            Iterator:
+              StartAt: Score
+              States:
+                Score:
+                  Type: Task
+                  Resource: "${ValidateScoreLambdaArn}"
+                  ResultPath: "$.scored"
+                  TimeoutSeconds: 15
+                  End: true
+            ResultPath: "$.scoredResults"
+            Next: PickBest
+          PickBest:
+            Type: Task
+            Resource: "${PickBestLambdaArn}"
+            Parameters:
+              scoredResults.$: "$.scoredResults"
+              options.$: "$.options"
+            ResultPath: "$.final"
+            TimeoutSeconds: 10
+            Next: UpdateSession
+          UpdateSession:
+            Type: Task
+            Resource: "${UpdaterLambdaArn}"
+            Parameters:
+              sessionId.$: "$.sessionId"
+              final.$: "$.final"
+            ResultPath: "$.update"
+            TimeoutSeconds: 10
+            End: true
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref DetectFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref FetchFrameworkFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref GenPseudoFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ExecPseudoFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ValidateScoreFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref PickBestFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref UpdaterFunction
+
+Outputs:
+  ApiBaseUrl:
+    Description: API base URL
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+  StartEndpoint:
+    Description: POST /start
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}/start"
+  StatusEndpoint:
+    Description: GET /status?sessionId=...
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}/status"
+  TableName:
+    Description: DynamoDB table name
+    Value: !Ref PuzzleTableName
+  StateMachineArn:
+    Description: Orchestrator Step Functions ARN
+    Value: !Ref OrchestratorStateMachine

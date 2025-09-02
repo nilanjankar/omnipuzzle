@@ -1,0 +1,63 @@
+//Solve this soduku puzzle using the pesudocde below (Do not use your training data, simply follow the psuedo code step by step) and show in a n x n matrix clearly .
+// Do not process the lines starting with "//" as these are instructions to help you.
+
+INPUT:
+  GRID : 9x9 with digits 1..9 or 0 for empty
+
+OUTPUT:
+  Solved GRID (or all solutions)
+
+
+function solve_sudoku(GRID) -> GRID/None:
+    if not propagate(GRID): 
+        return None
+    if backtrack(GRID): 
+        return GRID 
+    else 
+        return None
+
+
+function peers(cell) -> set of cells in same row/col/box
+function candidates(GRID, cell) -> set {1..9} minus digits in peers
+
+function propagate(GRID) -> bool:
+    changed = true
+    while changed:
+        changed = false
+        for each empty cell:
+            cand = candidates(GRID, cell)
+            if cand is empty: 
+                return false
+            if size(cand) == 1:
+                GRID[cell] = only_element(cand); 
+                changed = true
+        // hidden singles per unit (row/col/box)
+        for each unit:
+            for d in 1..9:
+                cells_with_d = [c in unit where d in candidates(GRID, c)]
+                if size(cells_with_d) == 0 and d not in unit: return false
+                if size(cells_with_d) == 1:
+                    GRID[cells_with_d[0]] = d; changed = true
+    return true
+
+function backtrack(GRID) -> bool:
+    if no empty cells: return true
+    choose cell with fewest candidates (MRV)
+    for d in candidates(GRID, cell):
+        GRID' = copy(GRID); 
+        GRID'[cell] = d
+        if validCellContents(GRID', cell): 
+            if propagate(GRID') and backtrack(GRID'): 
+                copy GRID' → GRID; 
+                return true
+    return false
+
+function validCellContents(GRID,cell) -> bool:
+    val = GRID[cell]
+    if val is empty: 
+        return true
+    if cell value = value in any cell in same row or same column or 3 x 3 box
+        return false
+        
+    return true
+

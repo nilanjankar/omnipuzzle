@@ -1,0 +1,17 @@
+INPUT:
+  CATEGORIES : map category -> list of items (equal length n)
+  CLUES      : list of (subject_item, subject_cat, value_item, value_cat, Flag)
+
+OUTPUT:
+  TotalSet   : bidirectional possibility structure with pruned options
+
+function build_total_set(CATEGORIES) -> TotalSet
+function apply_clue_once(TotalSet, Clue) -> None
+function propagate(TotalSet) -> None      // fixed-point, one-to-one + sync
+function solve(CATEGORIES, CLUES) -> TotalSet:
+    TotalSet = build_total_set(CATEGORIES)
+    for Clue in CLUES:
+        apply_clue_once(TotalSet, Clue)
+        propagate(TotalSet)
+    propagate(TotalSet)
+    return TotalSet

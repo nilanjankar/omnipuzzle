@@ -1,0 +1,30 @@
+INPUT:
+  TARGET      : string to form
+  DICTIONARY  : list of candidate words (optional for multi-word anagrams)
+  (optional) CONSTRAINTS:
+      - length pattern per word (e.g., [5,4])
+      - required letters/positions (e.g., ? A ? ? ?)
+      - banned letters/positions
+      - number of words
+
+OUTPUT:
+  all solutions (words or word-phrases) that exactly use TARGET letters
+
+function multiset(s) -> map char -> count
+function fits_pattern(word, pattern) -> bool
+function respects_positional(word, must_at, must_not_at) -> bool
+
+function search_anagrams(letters_multiset, word_slots, DICTIONARY, constraints) -> list of solutions:
+    if all slots filled and letters_multiset empty: record solution
+    choose next slot; enumerate candidate words from DICTIONARY that:
+        - match slot length/pattern constraints
+        - their multiset is ≤ letters_multiset
+        - positional constraints OK
+    for each candidate:
+        letters_multiset' = letters_multiset minus multiset(candidate)
+        recurse to next slot
+    return solutions
+
+function solve_anagram(TARGET, DICTIONARY, constraints) -> list:
+    M = multiset(clean(TARGET))
+    return search_anagrams(M, constraints.word_slots, DICTIONARY, constraints)

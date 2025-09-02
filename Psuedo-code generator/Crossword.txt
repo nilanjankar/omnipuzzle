@@ -1,0 +1,35 @@
+INPUT:
+  GRID        : 2D array of cells {BLOCK, EMPTY}
+  WORDS       : list of words to place
+  (optional) FIXED_LETTERS : map (r,c) -> letter
+
+OUTPUT:
+  Completed grid placements or all solutions
+
+function find_slots(GRID) -> list of slots:
+    // each slot: {cells:[(r,c)...], length}
+
+function consistent_place(GRID, slot, word) -> bool:
+    for i, cell in enumerate(slot.cells):
+        if FIXED_LETTERS has cell and FIXED_LETTERS[cell] != word[i]: return false
+        if GRID[cell] already has letter and GRID[cell] != word[i]: return false
+    return true
+
+function place_word(GRID, slot, word) -> changes
+function undo(GRID, changes) -> None
+
+function backtrack(GRID, slots, WORDS) -> bool:
+    if all slots filled: return true
+    choose next slot by MRV (fewest fitting words)
+    for word in WORDS that matches slot length and cross letters:
+        if consistent_place(...):
+            changes = place_word(...)
+            remove word from WORDS
+            if backtrack(...): return true
+            add word back; undo(GRID, changes)
+    return false
+
+function solve_crossword(GRID, WORDS, FIXED_LETTERS) -> GRID/solutions:
+    slots = find_slots(GRID)
+    backtrack(GRID, slots, WORDS)
+    return GRID
